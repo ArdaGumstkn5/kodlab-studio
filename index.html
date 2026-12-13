@@ -1,0 +1,744 @@
+<!DOCTYPE html>
+<html lang="tr" class="dark">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>KodLab Studio — Tarayıcı Tabanlı Etkileşimli Kod Stüdyosu</title>
+
+  <!-- Fonts & Icons -->
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500;600&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.1/css/all.min.css" />
+
+  <!-- Tailwind CSS -->
+  <script src="https://cdn.tailwindcss.com"></script>
+  <script>
+    tailwind.config = {
+      darkMode: 'class',
+      theme: {
+        extend: {
+          fontFamily: {
+            sans: ['Inter', 'sans-serif'],
+            mono: ['JetBrains Mono', 'monospace'],
+          },
+          colors: {
+            dark: {
+              bg: '#0d1117',
+              surface: '#161b22',
+              elevated: '#1c2128',
+              border: '#30363d',
+              text: '#e6edf3',
+              muted: '#8b949e'
+            }
+          }
+        }
+      }
+    };
+  </script>
+
+  <!-- Marked & KaTeX -->
+  <script src="https://cdn.jsdelivr.net/npm/marked/marked.min.js"></script>
+  <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/katex@0.16.9/dist/katex.min.css">
+  <script src="https://cdn.jsdelivr.net/npm/katex@0.16.9/dist/katex.min.js"></script>
+  <script src="https://cdn.jsdelivr.net/npm/katex@0.16.9/dist/contrib/auto-render.min.js"></script>
+
+  <!-- Pyodide (Python WebAssembly) -->
+  <script src="https://cdn.jsdelivr.net/pyodide/v0.26.4/full/pyodide.js"></script>
+
+  <style>
+    ::-webkit-scrollbar { width: 8px; height: 8px; }
+    ::-webkit-scrollbar-track { background: transparent; }
+    ::-webkit-scrollbar-thumb { background: rgba(139, 148, 158, 0.3); border-radius: 4px; }
+    ::-webkit-scrollbar-thumb:hover { background: rgba(139, 148, 158, 0.5); }
+
+    .cell-editor {
+      font-family: 'JetBrains Mono', monospace;
+      tab-size: 4;
+      line-height: 1.6;
+      resize: vertical;
+    }
+
+    .md-content h1 { font-size: 1.6rem; font-weight: 700; margin-bottom: 0.75rem; border-bottom: 1px solid rgba(139,148,158,0.2); padding-bottom: 0.35rem; }
+    .md-content h2 { font-size: 1.3rem; font-weight: 600; margin-top: 1.1rem; margin-bottom: 0.5rem; }
+    .md-content p { margin-bottom: 0.75rem; line-height: 1.65; }
+    .md-content code { background: rgba(110, 118, 129, 0.2); padding: 0.15rem 0.4rem; border-radius: 0.3rem; font-family: 'JetBrains Mono', monospace; font-size: 0.85em; }
+    .md-content ul { list-style-type: disc; padding-left: 1.5rem; margin-bottom: 0.75rem; }
+
+    @keyframes pulse-ring {
+      0% { transform: scale(0.95); opacity: 0.8; }
+      70% { transform: scale(1.25); opacity: 0; }
+      100% { transform: scale(0.95); opacity: 0; }
+    }
+    .pulse-dot::before {
+      content: '';
+      position: absolute;
+      inset: -3px;
+      border-radius: 9999px;
+      background: inherit;
+      animation: pulse-ring 1.8s infinite;
+    }
+  </style>
+</head>
+<body class="bg-slate-50 text-slate-800 dark:bg-dark-bg dark:text-dark-text min-h-screen flex flex-col transition-colors duration-200 selection:bg-sky-500/30">
+
+  <!-- Üst Menü (Navbar) -->
+  <header class="sticky top-0 z-40 h-14 bg-white/90 dark:bg-dark-surface/90 backdrop-blur-md border-b border-slate-200 dark:border-dark-border px-3 sm:px-5 flex items-center justify-between gap-3">
+    <div class="flex items-center gap-3 min-w-0">
+      <button id="sidebarToggleBtn" class="p-2 rounded-lg hover:bg-slate-100 dark:hover:bg-dark-elevated text-slate-600 dark:text-dark-muted transition-colors" title="Kenar Çubuğu">
+        <i class="fa-solid fa-bars"></i>
+      </button>
+
+      <div class="flex items-center gap-2.5 shrink-0">
+        <div class="w-8 h-8 rounded-lg bg-gradient-to-br from-amber-500 via-orange-500 to-rose-500 flex items-center justify-center text-white font-bold shadow-md shadow-orange-500/20">
+          <i class="fa-solid fa-code text-sm"></i>
+        </div>
+        <span class="font-bold tracking-tight text-base hidden sm:inline bg-gradient-to-r from-slate-900 to-slate-600 dark:from-white dark:to-slate-400 bg-clip-text text-transparent">KodLab Studio</span>
+      </div>
+
+      <span class="text-slate-300 dark:text-dark-border hidden md:inline">/</span>
+
+      <div class="flex items-center gap-1.5 min-w-0 max-w-[180px] sm:max-w-[260px]">
+        <input id="notebookTitle" type="text" value="Fizik_Dalga_Simulasyonu.ipynb"
+          class="bg-transparent hover:bg-slate-100 dark:hover:bg-dark-elevated focus:bg-white dark:focus:bg-dark-bg border border-transparent focus:border-sky-500 rounded-md px-2 py-1 text-sm font-medium truncate w-full outline-none transition-all"
+          title="Not defteri adını düzenle" />
+      </div>
+
+      <div id="saveStatusBadge" class="hidden sm:flex items-center gap-1.5 px-2.5 py-1 rounded-full text-[11px] font-medium bg-slate-100 dark:bg-dark-elevated text-slate-600 dark:text-dark-muted border border-slate-200 dark:border-dark-border transition-all">
+        <i id="saveStatusIcon" class="fa-solid fa-check text-emerald-500 text-[10px]"></i>
+        <span id="saveStatusText">Kaydedildi ✓</span>
+      </div>
+    </div>
+
+    <!-- Hızlı Hücre Ekleme -->
+    <div class="hidden lg:flex items-center gap-1.5 bg-slate-100/80 dark:bg-dark-bg p-1 rounded-lg border border-slate-200 dark:border-dark-border">
+      <button onclick="addCell('python')" class="flex items-center gap-1.5 px-2.5 py-1 rounded-md text-xs font-medium hover:bg-white dark:hover:bg-dark-surface text-slate-700 dark:text-slate-200 shadow-sm transition-all">
+        <i class="fa-solid fa-plus text-sky-500 text-[10px]"></i> Kod
+      </button>
+      <button onclick="addCell('web')" class="flex items-center gap-1.5 px-2.5 py-1 rounded-md text-xs font-medium hover:bg-white dark:hover:bg-dark-surface text-slate-700 dark:text-slate-200 transition-all">
+        <i class="fa-solid fa-plus text-emerald-500 text-[10px]"></i> Web
+      </button>
+      <button onclick="addCell('markdown')" class="flex items-center gap-1.5 px-2.5 py-1 rounded-md text-xs font-medium hover:bg-white dark:hover:bg-dark-surface text-slate-700 dark:text-slate-200 transition-all">
+        <i class="fa-solid fa-plus text-amber-500 text-[10px]"></i> Markdown
+      </button>
+    </div>
+
+    <!-- Sağ Kontroller -->
+    <div class="flex items-center gap-2 shrink-0">
+      <div id="runtimeStatusBadge" class="flex items-center gap-2 px-2.5 py-1 rounded-full text-xs font-medium bg-amber-500/10 text-amber-600 dark:text-amber-400 border border-amber-500/20">
+        <span id="runtimeDot" class="relative w-2 h-2 rounded-full bg-amber-500 pulse-dot"></span>
+        <span id="runtimeText" class="hidden sm:inline">Python Yükleniyor...</span>
+      </div>
+
+      <button id="runAllBtn" class="flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-sky-600 hover:bg-sky-500 text-white text-xs font-semibold shadow-sm transition-all">
+        <i class="fa-solid fa-forward-step"></i>
+        <span class="hidden md:inline">Tümünü Çalıştır</span>
+      </button>
+
+      <button onclick="resetToDefaultWorkspace()" class="flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg border border-slate-200 dark:border-dark-border hover:bg-slate-100 dark:hover:bg-dark-elevated text-xs font-medium text-slate-600 dark:text-dark-muted transition-colors" title="Varsayılan şablona sıfırla">
+        <i class="fa-solid fa-rotate-left"></i>
+        <span class="hidden xl:inline">Sıfırla</span>
+      </button>
+
+      <!-- İndir Menüsü -->
+      <div class="relative">
+        <button id="exportMenuBtn" class="flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg border border-slate-200 dark:border-dark-border hover:bg-slate-100 dark:hover:bg-dark-elevated text-xs font-medium transition-colors">
+          <i class="fa-solid fa-download text-slate-500"></i>
+          <span class="hidden sm:inline">İndir</span>
+          <i class="fa-solid fa-chevron-down text-[10px] text-slate-400"></i>
+        </button>
+        <div id="exportMenu" class="hidden absolute right-0 mt-2 w-48 rounded-xl bg-white dark:bg-dark-elevated border border-slate-200 dark:border-dark-border shadow-xl py-1.5 z-50 text-xs">
+          <button onclick="exportNotebook('ipynb')" class="w-full px-3.5 py-2 text-left hover:bg-slate-100 dark:hover:bg-dark-surface flex items-center gap-2.5">
+            <i class="fa-solid fa-file-code text-orange-500 w-4"></i> Jupyter (.ipynb) İndir
+          </button>
+          <button onclick="exportNotebook('py')" class="w-full px-3.5 py-2 text-left hover:bg-slate-100 dark:hover:bg-dark-surface flex items-center gap-2.5">
+            <i class="fa-brands fa-python text-sky-500 w-4"></i> Python (.py) İndir
+          </button>
+        </div>
+      </div>
+
+      <button id="themeToggleBtn" class="p-2 rounded-lg border border-slate-200 dark:border-dark-border hover:bg-slate-100 dark:hover:bg-dark-elevated text-slate-600 dark:text-dark-muted transition-colors" title="Tema Değiştir">
+        <i id="themeIcon" class="fa-solid fa-sun text-xs"></i>
+      </button>
+    </div>
+  </header>
+
+  <!-- Ana İçerik -->
+  <div class="flex flex-1 min-h-0 relative">
+    <!-- Sol Kenar Çubuğu -->
+    <aside id="sidebar" class="w-64 shrink-0 bg-white dark:bg-dark-surface border-r border-slate-200 dark:border-dark-border flex flex-col justify-between transition-all duration-300 fixed lg:static inset-y-14 left-0 z-30 -translate-x-full lg:translate-x-0">
+      <div class="p-4 space-y-6 overflow-y-auto">
+        <div>
+          <h3 class="text-[11px] font-semibold uppercase tracking-wider text-slate-400 dark:text-dark-muted mb-2.5 px-2">Hazır Şablonlar</h3>
+          <div class="space-y-1">
+            <button onclick="loadTemplate('welcome')" class="w-full flex items-center gap-2.5 px-2.5 py-2 rounded-lg text-xs font-medium text-left hover:bg-slate-100 dark:hover:bg-dark-elevated transition-colors">
+              <i class="fa-solid fa-wave-square text-sky-500 w-4"></i>
+              <div>
+                <div class="text-slate-800 dark:text-slate-200">Dalga & Osilatör Fiziği</div>
+                <div class="text-[10px] text-slate-400">Python + Matplotlib + Web</div>
+              </div>
+            </button>
+            <button onclick="loadTemplate('data')" class="w-full flex items-center gap-2.5 px-2.5 py-2 rounded-lg text-xs font-medium text-left hover:bg-slate-100 dark:hover:bg-dark-elevated transition-colors">
+              <i class="fa-solid fa-chart-column text-emerald-500 w-4"></i>
+              <div>
+                <div class="text-slate-800 dark:text-slate-200">Veri Analizi & NumPy</div>
+                <div class="text-[10px] text-slate-400">İstatistik & Histogram</div>
+              </div>
+            </button>
+            <button onclick="loadTemplate('blank')" class="w-full flex items-center gap-2.5 px-2.5 py-2 rounded-lg text-xs font-medium text-left hover:bg-slate-100 dark:hover:bg-dark-elevated transition-colors">
+              <i class="fa-regular fa-file text-amber-500 w-4"></i>
+              <div>
+                <div class="text-slate-800 dark:text-slate-200">Boş Not Defteri</div>
+                <div class="text-[10px] text-slate-400">Sıfırdan kodlamaya başla</div>
+              </div>
+            </button>
+          </div>
+        </div>
+
+        <div>
+          <h3 class="text-[11px] font-semibold uppercase tracking-wider text-slate-400 dark:text-dark-muted mb-2.5 px-2">İçindekiler</h3>
+          <div id="tocList" class="space-y-1 text-xs text-slate-600 dark:text-dark-muted"></div>
+        </div>
+      </div>
+
+      <div class="p-4 border-t border-slate-200 dark:border-dark-border bg-slate-50/50 dark:bg-dark-bg/40 text-[11px] text-slate-500 dark:text-dark-muted space-y-1.5">
+        <div class="flex items-center justify-between">
+          <span>Çalışma Ortamı:</span>
+          <span class="font-mono text-slate-700 dark:text-slate-300">Pyodide v0.26</span>
+        </div>
+        <div class="flex items-center justify-between">
+          <span>Kayıt Modu:</span>
+          <span class="font-mono text-emerald-600 dark:text-emerald-400">Otomatik (Yerel)</span>
+        </div>
+      </div>
+    </aside>
+
+    <!-- Çalışma Alanı -->
+    <main class="flex-1 overflow-y-auto px-4 sm:px-8 py-6 max-w-5xl mx-auto w-full">
+      <div id="cellsContainer" class="space-y-5"></div>
+
+      <!-- Alt Hücre Ekleme Çubuğu -->
+      <div class="mt-8 pt-4 border-t border-dashed border-slate-300 dark:border-dark-border flex flex-wrap items-center justify-center gap-3">
+        <button onclick="addCell('python')" class="flex items-center gap-2 px-4 py-2 rounded-xl bg-white dark:bg-dark-surface hover:border-sky-500 border border-slate-200 dark:border-dark-border text-xs font-semibold shadow-sm transition-all">
+          <i class="fa-brands fa-python text-sky-500"></i> + Python Hücresi
+        </button>
+        <button onclick="addCell('web')" class="flex items-center gap-2 px-4 py-2 rounded-xl bg-white dark:bg-dark-surface hover:border-emerald-500 border border-slate-200 dark:border-dark-border text-xs font-semibold shadow-sm transition-all">
+          <i class="fa-solid fa-globe text-emerald-500"></i> + Web (HTML/JS) Hücresi
+        </button>
+        <button onclick="addCell('markdown')" class="flex items-center gap-2 px-4 py-2 rounded-xl bg-white dark:bg-dark-surface hover:border-amber-500 border border-slate-200 dark:border-dark-border text-xs font-semibold shadow-sm transition-all">
+          <i class="fa-solid fa-align-left text-amber-500"></i> + Markdown Notu
+        </button>
+      </div>
+    </main>
+  </div>
+
+  <!-- Bildirim Alanı -->
+  <div id="toastContainer" class="fixed bottom-5 right-5 z-50 flex flex-col gap-2 pointer-events-none"></div>
+
+  <script>
+    const STORAGE_KEY = 'kodlab_studio_workspace_v1';
+    let pyodideInstance = null;
+    let isPyodideReady = false;
+    let executionCounter = 1;
+    let cells = [];
+    let saveDebounceTimer = null;
+
+    const TEMPLATES = {
+      welcome: {
+        title: 'Fizik_Dalga_Simulasyonu.ipynb',
+        cells: [
+          {
+            type: 'markdown',
+            content: '# KodLab Studio — Etkileşimli Kod & Simülasyon Ortamı\n\nTarayıcınızda doğrudan **Python (NumPy, Matplotlib)** ve **Web (HTML/CSS/JS)** kodları çalıştırabilirsiniz. Çalıştırmak için **Oynat (▶)** butonuna basın veya **`Shift + Enter`** kullanın.'
+          },
+          {
+            type: 'python',
+            content: `import numpy as np\nimport matplotlib.pyplot as plt\n\nt = np.linspace(0, 10, 500)\ny = np.exp(-0.35 * t) * np.cos(2 * np.pi * 1.2 * t)\n\nplt.figure(figsize=(8, 3.4), dpi=110)\nplt.style.use('dark_background')\nplt.plot(t, y, color='#38bdf8', linewidth=2.2, label='Sönümlü Dalga')\nplt.plot(t, np.exp(-0.35 * t), '--', color='#fb7185', alpha=0.7, label='Zarf Eğrisi')\nplt.title('Sönümlü Harmonik Osilatör Simülasyonu', fontsize=12, fontweight='bold')\nplt.xlabel('Zaman (s)')\nplt.ylabel('Genlik (m)')\nplt.grid(True, alpha=0.2)\nplt.legend()\nplt.tight_layout()\nplt.show()`
+          },
+          {
+            type: 'web',
+            content: `<div style="font-family: system-ui; padding: 20px; background: #0f172a; color: #f8fafc; border-radius: 10px; text-align: center;">\n  <h3 style="margin: 0 0 8px; color: #38bdf8;">Canlı Web Önizleme Hücresi</h3>\n  <p style="font-size: 13px; color: #94a3b8; margin-bottom: 14px;">HTML, CSS ve JavaScript kodlarını anında test edin.</p>\n  <button id="demoBtn" style="background: #0284c7; color: white; border: none; padding: 8px 18px; border-radius: 8px; cursor: pointer; font-weight: 600;">Tıkla: 0</button>\n</div>\n<scr` + `ipt>\n  let c = 0;\n  document.getElementById('demoBtn').onclick = function() {\n    c++;\n    this.textContent = 'Tıkla: ' + c;\n  };\n</scr` + `ipt>`
+          }
+        ]
+      },
+      data: {
+        title: 'Veri_Analizi_NumPy.ipynb',
+        cells: [
+          {
+            type: 'markdown',
+            content: '# Veri Analizi & Normal Dağılım Histogramı\n\n`NumPy` ile rastgele veri seti üretip temel istatistiksel metrikleri hesaplayalım ve dağılımı görselleştirelim.'
+          },
+          {
+            type: 'python',
+            content: `import numpy as np\nimport matplotlib.pyplot as plt\n\nnp.random.seed(42)\nveri = np.random.normal(loc=75, scale=12, size=1000)\n\nprint(f"Ortalama: {np.mean(veri):.2f}")\nprint(f"Standart Sapma: {np.std(veri):.2f}")\nprint(f"Medyan: {np.median(veri):.2f}")\n\nplt.figure(figsize=(8, 3.4), dpi=110)\nplt.style.use('dark_background')\nplt.hist(veri, bins=30, color='#38bdf8', edgecolor='#0f172a', alpha=0.85)\nplt.axvline(np.mean(veri), color='#f59e0b', linestyle='--', linewidth=2, label=f'Ortalama = {np.mean(veri):.1f}')\nplt.title('Normal Dağılım Histogramı (N = 1000)', fontsize=12, fontweight='bold')\nplt.xlabel('Değer')\nplt.ylabel('Frekans')\nplt.grid(True, alpha=0.2)\nplt.legend()\nplt.tight_layout()\nplt.show()`
+          }
+        ]
+      },
+      blank: {
+        title: 'Yeni_Not_Defteri.ipynb',
+        cells: [
+          {
+            type: 'python',
+            content: `# KodLab Studio - Yeni Çalışma Alanı\nprint("Merhaba KodLab Studio! Kodlamaya hazırsın.")`
+          }
+        ]
+      }
+    };
+
+    function showToast(message, type = 'info') {
+      const container = document.getElementById('toastContainer');
+      const colors = {
+        info: 'bg-slate-800 text-white border-slate-700',
+        success: 'bg-emerald-950/95 text-emerald-200 border-emerald-700/60',
+        error: 'bg-rose-950/95 text-rose-200 border-rose-700/60'
+      };
+      const toast = document.createElement('div');
+      toast.className = `pointer-events-auto flex items-center gap-2.5 px-4 py-2.5 rounded-xl border shadow-xl text-xs font-medium backdrop-blur-md transition-all duration-300 ${colors[type] || colors.info}`;
+      toast.textContent = message;
+      container.appendChild(toast);
+      setTimeout(() => toast.remove(), 3000);
+    }
+
+    function generateId() {
+      return 'cell_' + Math.random().toString(36).substring(2, 9);
+    }
+
+    function updateSaveBadge(state) {
+      const icon = document.getElementById('saveStatusIcon');
+      const text = document.getElementById('saveStatusText');
+      if (!icon || !text) return;
+      if (state === 'saving') {
+        icon.className = 'fa-solid fa-circle-notch fa-spin text-amber-500 text-[10px]';
+        text.textContent = 'Kaydediliyor...';
+      } else {
+        icon.className = 'fa-solid fa-check text-emerald-500 text-[10px]';
+        text.textContent = 'Kaydedildi ✓';
+      }
+    }
+
+    function saveStateToStorage(immediate = false) {
+      updateSaveBadge('saving');
+      clearTimeout(saveDebounceTimer);
+      const performSave = () => {
+        try {
+          const payload = {
+            title: document.getElementById('notebookTitle')?.value || 'KodLab.ipynb',
+            theme: document.documentElement.classList.contains('dark') ? 'dark' : 'light',
+            cells: cells.map(c => ({ id: c.id, type: c.type, content: c.content, isEditing: c.isEditing }))
+          };
+          localStorage.setItem(STORAGE_KEY, JSON.stringify(payload));
+          updateSaveBadge('saved');
+        } catch (e) {
+          console.warn(e);
+        }
+      };
+      if (immediate) performSave();
+      else saveDebounceTimer = setTimeout(performSave, 400);
+    }
+
+    function loadStateFromStorage() {
+      try {
+        const raw = localStorage.getItem(STORAGE_KEY);
+        if (!raw) return false;
+        const parsed = JSON.parse(raw);
+        if (!parsed || !Array.isArray(parsed.cells) || parsed.cells.length === 0) return false;
+
+        const isDark = parsed.theme !== 'light';
+        document.documentElement.classList.toggle('dark', isDark);
+        document.getElementById('themeIcon').className = isDark ? 'fa-solid fa-sun text-xs' : 'fa-solid fa-moon text-xs';
+
+        if (parsed.title) document.getElementById('notebookTitle').value = parsed.title;
+        cells = parsed.cells.map(c => ({
+          id: c.id || generateId(),
+          type: c.type || 'python',
+          content: c.content ?? '',
+          execCount: null,
+          outputHtml: '',
+          isEditing: Boolean(c.isEditing)
+        }));
+        renderAllCells();
+        cells.forEach(c => { if (c.type === 'web') runCell(c.id); });
+        updateSaveBadge('saved');
+        return true;
+      } catch (e) {
+        return false;
+      }
+    }
+
+    function resetToDefaultWorkspace() {
+      localStorage.removeItem(STORAGE_KEY);
+      loadTemplate('welcome', true);
+      saveStateToStorage(true);
+      showToast('Çalışma alanı başlangıç şablonuna sıfırlandı.', 'info');
+    }
+
+    async function initPyodideEngine() {
+      const badge = document.getElementById('runtimeStatusBadge');
+      const dot = document.getElementById('runtimeDot');
+      const text = document.getElementById('runtimeText');
+
+      try {
+        pyodideInstance = await loadPyodide();
+        await pyodideInstance.loadPackage(['numpy', 'matplotlib']);
+        await pyodideInstance.runPythonAsync(`
+import sys, io, base64
+import matplotlib
+matplotlib.use('Agg')
+import matplotlib.pyplot as plt
+
+def _kodlab_capture_plots():
+    imgs = []
+    for num in plt.get_fignums():
+        fig = plt.figure(num)
+        buf = io.BytesIO()
+        fig.savefig(buf, format='png', bbox_inches='tight', facecolor=fig.get_facecolor())
+        buf.seek(0)
+        imgs.append(base64.b64encode(buf.read()).decode('utf-8'))
+        plt.close(fig)
+    return imgs
+        `);
+        isPyodideReady = true;
+        badge.className = 'flex items-center gap-2 px-2.5 py-1 rounded-full text-xs font-medium bg-emerald-500/10 text-emerald-600 dark:text-emerald-400 border border-emerald-500/20';
+        dot.className = 'w-2 h-2 rounded-full bg-emerald-500';
+        text.textContent = 'Python Hazır';
+        showToast('Python (NumPy & Matplotlib) motoru hazır!', 'success');
+      } catch (err) {
+        badge.className = 'flex items-center gap-2 px-2.5 py-1 rounded-full text-xs font-medium bg-rose-500/10 text-rose-500 border border-rose-500/20';
+        dot.className = 'w-2 h-2 rounded-full bg-rose-500';
+        text.textContent = 'Bağlantı Hatası';
+      }
+    }
+
+    function renderMarkdown(mdText) {
+      const rawHtml = marked.parse(mdText || '*Boş not hücresi...*');
+      const tempDiv = document.createElement('div');
+      tempDiv.innerHTML = rawHtml;
+      if (window.renderMathInElement) {
+        renderMathInElement(tempDiv, {
+          delimiters: [
+            { left: '$$', right: '$$', display: true },
+            { left: '$', right: '$', display: false }
+          ],
+          throwOnError: false
+        });
+      }
+      return tempDiv.innerHTML;
+    }
+
+    function escapeHtml(str) {
+      return String(str).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
+    }
+
+    function renderAllCells() {
+      const container = document.getElementById('cellsContainer');
+      container.innerHTML = '';
+
+      cells.forEach((cell, index) => {
+        const card = document.createElement('div');
+        card.id = `cell-${cell.id}`;
+        card.className = 'group relative rounded-2xl bg-white dark:bg-dark-surface border border-slate-200 dark:border-dark-border shadow-sm hover:border-slate-300 dark:hover:border-slate-600 transition-all overflow-hidden';
+
+        const badgeInfo = {
+          python: { label: 'Python', icon: 'fa-brands fa-python text-sky-500', bg: 'bg-sky-500/10 text-sky-600 dark:text-sky-400' },
+          web: { label: 'HTML / JS', icon: 'fa-solid fa-globe text-emerald-500', bg: 'bg-emerald-500/10 text-emerald-600 dark:text-emerald-400' },
+          markdown: { label: 'Markdown', icon: 'fa-solid fa-align-left text-amber-500', bg: 'bg-amber-500/10 text-amber-600 dark:text-amber-400' }
+        }[cell.type];
+
+        const execBadge = cell.type !== 'markdown'
+          ? `<span class="font-mono text-[11px] text-slate-400 dark:text-dark-muted">[${cell.execCount ?? ' '}]</span>`
+          : '';
+
+        const headerHtml = `
+          <div class="flex items-center justify-between px-3.5 py-2 bg-slate-50/80 dark:bg-dark-bg/50 border-b border-slate-100 dark:border-dark-border">
+            <div class="flex items-center gap-2.5">
+              ${cell.type !== 'markdown' ? `
+                <button onclick="runCell('${cell.id}')" class="w-7 h-7 rounded-lg bg-sky-600 hover:bg-sky-500 text-white flex items-center justify-center text-xs shadow-sm transition-transform active:scale-95" title="Çalıştır (Shift+Enter)">
+                  <i class="fa-solid fa-play ml-0.5"></i>
+                </button>
+              ` : `
+                <button onclick="toggleMarkdownEdit('${cell.id}')" class="w-7 h-7 rounded-lg bg-amber-500/15 hover:bg-amber-500/25 text-amber-600 dark:text-amber-400 flex items-center justify-center text-xs transition-colors" title="Düzenle / Önizle">
+                  <i class="fa-solid ${cell.isEditing ? 'fa-eye' : 'fa-pen'}"></i>
+                </button>
+              `}
+              ${execBadge}
+              <span class="inline-flex items-center gap-1.5 px-2 py-0.5 rounded-md text-[11px] font-medium ${badgeInfo.bg}">
+                <i class="${badgeInfo.icon}"></i> ${badgeInfo.label}
+              </span>
+            </div>
+
+            <div class="flex items-center gap-1 opacity-80 group-hover:opacity-100 transition-opacity">
+              <button onclick="moveCell('${cell.id}', -1)" ${index === 0 ? 'disabled' : ''} class="p-1.5 rounded-md hover:bg-slate-200/70 dark:hover:bg-dark-elevated disabled:opacity-30 text-slate-500 text-xs" title="Yukarı Taşı">
+                <i class="fa-solid fa-arrow-up"></i>
+              </button>
+              <button onclick="moveCell('${cell.id}', 1)" ${index === cells.length - 1 ? 'disabled' : ''} class="p-1.5 rounded-md hover:bg-slate-200/70 dark:hover:bg-dark-elevated disabled:opacity-30 text-slate-500 text-xs" title="Aşağı Taşı">
+                <i class="fa-solid fa-arrow-down"></i>
+              </button>
+              <button onclick="deleteCell('${cell.id}')" class="p-1.5 rounded-md hover:bg-rose-500/15 text-slate-500 hover:text-rose-500 text-xs ml-1" title="Hücreyi Sil">
+                <i class="fa-solid fa-trash-can"></i>
+              </button>
+            </div>
+          </div>
+        `;
+
+        let bodyHtml = '';
+        if (cell.type === 'markdown' && !cell.isEditing) {
+          bodyHtml = `<div ondblclick="toggleMarkdownEdit('${cell.id}')" class="p-5 md-content text-sm cursor-pointer">${renderMarkdown(cell.content)}</div>`;
+        } else {
+          const lineCount = Math.max(3, (cell.content.match(/\n/g) || []).length + 2);
+          bodyHtml = `
+            <div class="p-0 bg-slate-950/[0.02] dark:bg-dark-bg/30">
+              <textarea id="editor-${cell.id}" rows="${lineCount}"
+                oninput="updateCellContent('${cell.id}', this.value)"
+                onkeydown="handleEditorKeydown(event, '${cell.id}')"
+                placeholder="Kodunuzu veya notunuzu buraya yazın..."
+                class="cell-editor w-full p-4 bg-transparent text-sm text-slate-800 dark:text-slate-100 outline-none block">${escapeHtml(cell.content)}</textarea>
+            </div>
+          `;
+        }
+
+        const outputArea = cell.outputHtml
+          ? `<div id="output-${cell.id}" class="border-t border-slate-200 dark:border-dark-border bg-slate-50/70 dark:bg-[#0b0f14] p-4 text-xs">${cell.outputHtml}</div>`
+          : `<div id="output-${cell.id}" class="hidden"></div>`;
+
+        card.innerHTML = headerHtml + bodyHtml + outputArea;
+        container.appendChild(card);
+      });
+
+      updateTableOfContents();
+    }
+
+    function updateTableOfContents() {
+      const toc = document.getElementById('tocList');
+      if (!toc) return;
+      const items = cells.map((c, idx) => {
+        if (c.type === 'markdown') {
+          const headingMatch = c.content.match(/^#+\s+(.+)$/m);
+          if (headingMatch) return { id: c.id, title: headingMatch[1], icon: 'fa-hashtag text-amber-500' };
+        }
+        return { id: c.id, title: `Hücre ${idx + 1} (${c.type.toUpperCase()})`, icon: 'fa-code text-slate-400' };
+      });
+
+      toc.innerHTML = items.map(item => `
+        <button onclick="scrollToCell('${item.id}')" class="w-full flex items-center gap-2 px-2 py-1.5 rounded-md hover:bg-slate-100 dark:hover:bg-dark-elevated text-left truncate transition-colors">
+          <i class="fa-solid ${item.icon} text-[10px] w-3"></i>
+          <span class="truncate">${escapeHtml(item.title)}</span>
+        </button>
+      `).join('');
+    }
+
+    function scrollToCell(cellId) {
+      const el = document.getElementById(`cell-${cellId}`);
+      if (el) el.scrollIntoView({ behavior: 'smooth', block: 'center' });
+    }
+
+    function updateCellContent(cellId, value) {
+      const cell = cells.find(c => c.id === cellId);
+      if (cell) {
+        cell.content = value;
+        saveStateToStorage();
+      }
+    }
+
+    function handleEditorKeydown(e, cellId) {
+      if (e.key === 'Shift' || e.ctrlKey || e.metaKey) return;
+      if (e.key === 'Enter' && e.shiftKey) {
+        e.preventDefault();
+        const cell = cells.find(c => c.id === cellId);
+        if (cell && cell.type === 'markdown') toggleMarkdownEdit(cellId);
+        else runCell(cellId);
+      } else if (e.key === 'Tab') {
+        e.preventDefault();
+        const ta = e.target;
+        const start = ta.selectionStart;
+        const end = ta.selectionEnd;
+        ta.value = ta.value.substring(0, start) + '    ' + ta.value.substring(end);
+        ta.selectionStart = ta.selectionEnd = start + 4;
+        updateCellContent(cellId, ta.value);
+      }
+    }
+
+    function toggleMarkdownEdit(cellId) {
+      const cell = cells.find(c => c.id === cellId);
+      if (!cell) return;
+      cell.isEditing = !cell.isEditing;
+      renderAllCells();
+      saveStateToStorage(true);
+    }
+
+    function addCell(type) {
+      const defaults = {
+        python: '# Yeni Python hücresi\nprint("Merhaba Dünya!")',
+        web: '<div style="padding: 16px; color: #38bdf8; font-family: sans-serif;">Yeni HTML bloğu</div>',
+        markdown: '## Yeni Başlık\nBuraya açıklamalarınızı yazabilirsiniz.'
+      };
+      cells.push({
+        id: generateId(),
+        type,
+        content: defaults[type] || '',
+        execCount: null,
+        outputHtml: '',
+        isEditing: type === 'markdown'
+      });
+      renderAllCells();
+      saveStateToStorage(true);
+    }
+
+    function deleteCell(cellId) {
+      if (cells.length <= 1) {
+        showToast('En az bir hücre kalmalıdır.', 'error');
+        return;
+      }
+      cells = cells.filter(c => c.id !== cellId);
+      renderAllCells();
+      saveStateToStorage(true);
+    }
+
+    function moveCell(cellId, dir) {
+      const idx = cells.findIndex(c => c.id === cellId);
+      const target = idx + dir;
+      if (idx < 0 || target < 0 || target >= cells.length) return;
+      [cells[idx], cells[target]] = [cells[target], cells[idx]];
+      renderAllCells();
+      saveStateToStorage(true);
+    }
+
+    async function runCell(cellId) {
+      const cell = cells.find(c => c.id === cellId);
+      if (!cell || cell.type === 'markdown') return;
+
+      const outputEl = document.getElementById(`output-${cellId}`);
+      outputEl.classList.remove('hidden');
+
+      if (cell.type === 'web') {
+        cell.execCount = executionCounter++;
+        const blob = new Blob([cell.content], { type: 'text/html' });
+        const url = URL.createObjectURL(blob);
+        cell.outputHtml = `<iframe src="${url}" class="w-full h-56 rounded-lg border border-slate-200 dark:border-dark-border bg-white"></iframe>`;
+        renderAllCells();
+        return;
+      }
+
+      if (!isPyodideReady) {
+        outputEl.innerHTML = `<div class="text-amber-500 font-mono">Python motoru henüz yükleniyor, lütfen birkaç saniye bekleyin...</div>`;
+        return;
+      }
+
+      outputEl.innerHTML = `<div class="text-sky-400 font-mono"><i class="fa-solid fa-spinner fa-spin mr-1.5"></i>Çalıştırılıyor...</div>`;
+
+      try {
+        await pyodideInstance.runPythonAsync(`
+sys.stdout = io.StringIO()
+sys.stderr = io.StringIO()
+        `);
+        await pyodideInstance.runPythonAsync(cell.content);
+        const stdout = await pyodideInstance.runPythonAsync(`sys.stdout.getvalue()`);
+        const stderr = await pyodideInstance.runPythonAsync(`sys.stderr.getvalue()`);
+        const plots = (await pyodideInstance.runPythonAsync(`_kodlab_capture_plots()`)).toJs();
+
+        cell.execCount = executionCounter++;
+        let html = '';
+        if (stdout) html += `<pre class="font-mono text-slate-800 dark:text-slate-200 whitespace-pre-wrap mb-2">${escapeHtml(stdout)}</pre>`;
+        if (stderr) html += `<pre class="font-mono text-rose-400 whitespace-pre-wrap mb-2">${escapeHtml(stderr)}</pre>`;
+        if (plots && plots.length > 0) {
+          plots.forEach(b64 => {
+            html += `<img src="data:image/png;base64,${b64}" class="rounded-xl border border-slate-700/60 max-w-full my-2 shadow-md" />`;
+          });
+        }
+        if (!html) html = `<span class="text-slate-400 font-mono italic">Çıktı üretilmeden tamamlandı.</span>`;
+        cell.outputHtml = html;
+      } catch (err) {
+        cell.execCount = executionCounter++;
+        cell.outputHtml = `<pre class="font-mono text-rose-400 whitespace-pre-wrap">${escapeHtml(err.message)}</pre>`;
+      }
+
+      renderAllCells();
+    }
+
+    function loadTemplate(key, silent = false) {
+      const tpl = TEMPLATES[key];
+      if (!tpl) return;
+      document.getElementById('notebookTitle').value = tpl.title;
+      cells = tpl.cells.map(c => ({
+        id: generateId(),
+        type: c.type,
+        content: c.content,
+        execCount: null,
+        outputHtml: '',
+        isEditing: false
+      }));
+      renderAllCells();
+      cells.forEach(c => { if (c.type === 'web') runCell(c.id); });
+      saveStateToStorage(true);
+      if (!silent) showToast(`"${tpl.title}" şablonu yüklendi.`, 'info');
+    }
+
+    function exportNotebook(ext) {
+      const title = document.getElementById('notebookTitle').value || 'KodLab_Proje';
+      const baseName = title.replace(/\.(ipynb|py)$/i, '');
+      let content = '';
+
+      if (ext === 'py') {
+        content = cells.map((c, i) => {
+          if (c.type === 'python') return `# %% Hücre ${i + 1}\n${c.content}`;
+          return `# %% [${c.type.toUpperCase()}]\n"""\n${c.content}\n"""`;
+        }).join('\n\n');
+      } else {
+        const nb = {
+          nbformat: 4,
+          nbformat_minor: 5,
+          metadata: { kernelspec: { display_name: 'Python 3', language: 'python', name: 'python3' } },
+          cells: cells.map(c => ({
+            cell_type: c.type === 'markdown' ? 'markdown' : 'code',
+            metadata: {},
+            source: c.content.split('\n').map((l, idx, arr) => idx < arr.length - 1 ? l + '\n' : l)
+          }))
+        };
+        content = JSON.stringify(nb, null, 2);
+      }
+
+      const blob = new Blob([content], { type: 'text/plain;charset=utf-8' });
+      const a = document.createElement('a');
+      a.href = URL.createObjectURL(blob);
+      a.download = `${baseName}.${ext}`;
+      a.click();
+    }
+
+    document.addEventListener('DOMContentLoaded', () => {
+      document.getElementById('notebookTitle').addEventListener('input', () => saveStateToStorage());
+
+      document.getElementById('themeToggleBtn').addEventListener('click', () => {
+        const isDark = document.documentElement.classList.toggle('dark');
+        document.getElementById('themeIcon').className = isDark ? 'fa-solid fa-sun text-xs' : 'fa-solid fa-moon text-xs';
+        saveStateToStorage(true);
+      });
+
+      document.getElementById('sidebarToggleBtn').addEventListener('click', () => {
+        document.getElementById('sidebar').classList.toggle('-translate-x-full');
+      });
+
+      const exportBtn = document.getElementById('exportMenuBtn');
+      const exportMenu = document.getElementById('exportMenu');
+      exportBtn.addEventListener('click', (e) => {
+        e.stopPropagation();
+        exportMenu.classList.toggle('hidden');
+      });
+      document.addEventListener('click', () => exportMenu.classList.add('hidden'));
+
+      document.getElementById('runAllBtn').addEventListener('click', async () => {
+        for (const c of cells) {
+          if (c.type !== 'markdown') await runCell(c.id);
+        }
+      });
+
+      const restored = loadStateFromStorage();
+      if (!restored) {
+        loadTemplate('welcome', true);
+      } else {
+        showToast('Önceki oturumunuz otomatik geri yüklendi.', 'info');
+      }
+
+      initPyodideEngine();
+    });
+  </script>
+</body>
+</html>
